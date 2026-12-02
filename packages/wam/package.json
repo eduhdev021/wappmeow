@@ -1,0 +1,55 @@
+{
+    "name": "@eduh_dev021/wappmeow-wam",
+    "version": "0.1.1",
+    "description": "WhatsApp Web WAM (analytics/telemetry) plugin for zapo-js — emits the client-side metrics batches WA Web sends, for wire parity and anti-fingerprinting",
+    "license": "MIT",
+    "author": {
+        "name": "eduh_dev021",
+        "email": "kentakakura021028@gmail.com",
+        "url": "https://www.npmjs.com/~eduh_dev021"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eduhdev021/wappmeow.git",
+        "directory": "packages/wam"
+    },
+    "main": "dist/index.js",
+    "module": "dist/esm/index.js",
+    "types": "dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "require": "./dist/index.js",
+            "import": "./dist/esm/index.js",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist",
+        "README.md"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.cjs.json && tsc -p tsconfig.build.esm.json && node ../../scripts/finalize-esm-build.cjs",
+        "typecheck": "tsc --noEmit",
+        "test": "node --import tsx --test \"src/**/__tests__/**/*.test.ts\""
+    },
+    "dependencies": {
+        "@vinikjkkj/wa-wam": "2.3000.1041713829-1ec0d3b"
+    },
+    "peerDependencies": {
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "devDependencies": {
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "engines": {
+        "node": ">=20.9.0"
+    },
+    "homepage": "https://github.com/eduhdev021/wappmeow/tree/main/packages/wam#readme",
+    "bugs": {
+        "url": "https://github.com/eduhdev021/wappmeow/issues"
+    }
+}

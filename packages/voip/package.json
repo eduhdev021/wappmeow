@@ -1,0 +1,66 @@
+{
+    "name": "@eduh_dev021/wappmeow-voip",
+    "version": "1.4.0",
+    "description": "WhatsApp VOIP (calling) plugin for zapo-js — MLow/WASM codec, SRTP, STUN and WebRTC/SCTP relay transport",
+    "license": "MIT",
+    "author": {
+        "name": "eduh_dev021",
+        "email": "kentakakura021028@gmail.com",
+        "url": "https://www.npmjs.com/~eduh_dev021"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eduhdev021/wappmeow.git",
+        "directory": "packages/voip"
+    },
+    "main": "dist/index.js",
+    "module": "dist/esm/index.js",
+    "types": "dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "require": "./dist/index.js",
+            "import": "./dist/esm/index.js",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.cjs.json && tsc -p tsconfig.build.esm.json && node ../../scripts/finalize-esm-build.cjs",
+        "typecheck": "tsc --noEmit",
+        "test": "node --import tsx --test \"src/**/__tests__/**/*.test.ts\""
+    },
+    "dependencies": {
+        "@eduh_dev021/wappmeow-voip-media": "^0.3.0"
+    },
+    "peerDependencies": {
+        "@roamhq/wrtc": ">=0.10.0",
+        "libmlow-wasm-fork": "^0.2.0",
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "peerDependenciesMeta": {
+        "@roamhq/wrtc": {
+            "optional": true
+        },
+        "libmlow-wasm-fork": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
+        "@roamhq/wrtc": "^0.10.0",
+        "libmlow-wasm-fork": "^0.2.0",
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "engines": {
+        "node": ">=20.9.0"
+    },
+    "homepage": "https://github.com/eduhdev021/wappmeow/tree/main/packages/voip#readme",
+    "bugs": {
+        "url": "https://github.com/eduhdev021/wappmeow/issues"
+    }
+}

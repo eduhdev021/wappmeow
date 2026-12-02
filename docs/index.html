@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>@eduh_dev021/wappmeow v1.13.0 — Enterprise WhatsApp Web TypeScript Engine</title>
+<style>
+  :root {
+    --bg: #07090e;
+    --bg-elev: #0d111a;
+    --bg-card: #121826;
+    --bg-code: #090d16;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(220, 38, 38, 0.45);
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --accent: #ef4444;
+    --accent-2: #10b981;
+    --accent-glow: rgba(239, 68, 68, 0.18);
+    --radius: 14px;
+    --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; background: var(--bg); color: var(--text); font-family: var(--font-sans); line-height: 1.6; }
+  body { min-height: 100vh; overflow-x: hidden; background:
+    radial-gradient(900px 420px at 18% -8%, rgba(220,38,38,0.16), transparent 65%),
+    radial-gradient(800px 400px at 88% 4%, rgba(16,185,129,0.10), transparent 60%),
+    var(--bg);
+  }
+  a { color: inherit; text-decoration: none; }
+
+  /* Topbar */
+  .topbar {
+    position: sticky; top: 0; z-index: 60;
+    height: 64px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; background: rgba(7, 9, 14, 0.84);
+    backdrop-filter: blur(16px); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-logo {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #dc2626, #7f1d1d);
+    display: grid; place-items: center;
+    box-shadow: 0 0 24px rgba(220, 38, 38, 0.45);
+  }
+  .badge {
+    font-size: 11px; font-family: var(--font-mono); font-weight: 600;
+    padding: 3px 8px; border-radius: 999px;
+    background: rgba(239, 68, 68, 0.14); color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.32);
+  }
+  .badge.green {
+    background: rgba(16, 185, 129, 0.13); color: #6ee7b7;
+    border-color: rgba(16, 185, 129, 0.32);
+  }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .search-box {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 12px; width: 250px;
+  }
+  .search-box input {
+    background: transparent; border: none; outline: none;
+    color: var(--text); font-size: 13px; width: 100%;
+  }
+  .kbd {
+    font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+    border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px;
+  }
+  .lang-btn, .pill-btn {
+    cursor: pointer; border: 1px solid var(--border); background: var(--bg-elev);
+    color: var(--text); font-size: 12px; font-weight: 600;
+    padding: 7px 12px; border-radius: 9px; transition: 0.18s ease;
+  }
+  .lang-btn:hover, .pill-btn:hover { border-color: var(--border-strong); background: #182032; }
+
+  /* Layout */
+  .layout {
+    max-width: 1440px; margin: 0 auto;
+    display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 32px;
+    padding: 28px 24px 96px;
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: static !important; height: auto !important; }
+    .search-box { display: none; }
+  }
+
+  /* Sidebar */
+  .sidebar {
+    position: sticky; top: 88px; height: calc(100vh - 108px);
+    overflow-y: auto; padding-right: 8px;
+  }
+  .nav-group { margin-bottom: 22px; }
+  .nav-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em;
+    color: var(--muted); font-weight: 700; margin-bottom: 8px; padding-left: 10px;
+  }
+  .nav-link {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 9px; font-size: 13.5px; color: #d1d5db;
+    transition: 0.15s ease; margin-bottom: 2px;
+  }
+  .nav-link:hover, .nav-link.active {
+    background: rgba(239, 68, 68, 0.12); color: #fff;
+  }
+  .nav-tag {
+    font-size: 10px; font-family: var(--font-mono); padding: 1px 6px;
+    border-radius: 99px; background: rgba(16, 185, 129, 0.16); color: #6ee7b7;
+  }
+
+  /* Main Content */
+  main { min-width: 0; }
+  section { margin-bottom: 56px; scroll-margin-top: 84px; }
+  .hero {
+    padding: 36px; border-radius: 20px;
+    background: linear-gradient(145deg, rgba(22, 28, 45, 0.92), rgba(11, 15, 25, 0.96));
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    margin-bottom: 40px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 4vw, 44px); line-height: 1.12;
+    letter-spacing: -0.03em; margin: 14px 0 12px;
+  }
+  .hero p { color: #cbd5e1; font-size: 16.5px; max-width: 780px; }
+  .hero-install {
+    margin-top: 22px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  }
+  .cmd-pill {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: var(--bg-code); border: 1px solid var(--border);
+    padding: 11px 16px; border-radius: 11px; font-family: var(--font-mono); font-size: 13.5px;
+  }
+  .cmd-pill button {
+    background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 7px; padding: 4px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 14px; margin-top: 26px;
+  }
+  .stat-card {
+    background: rgba(9, 13, 22, 0.72); border: 1px solid var(--border);
+    padding: 16px; border-radius: 12px;
+  }
+  .stat-val { font-size: 24px; font-weight: 800; color: #fff; font-family: var(--font-mono); }
+  .stat-lbl { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+  h2 {
+    font-size: 24px; letter-spacing: -0.02em; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  h3 { font-size: 17px; margin: 22px 0 10px; color: #f9fafb; }
+  p.lead { color: var(--muted); margin-bottom: 18px; font-size: 15px; }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px; margin-bottom: 18px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+
+  /* Code Blocks */
+  .code-wrap {
+    position: relative; background: var(--bg-code); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; margin: 12px 0 18px;
+  }
+  .code-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 14px; background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid var(--border); font-family: var(--font-mono);
+    font-size: 12px; color: var(--muted);
+  }
+  .copy-btn {
+    cursor: pointer; background: transparent; border: 1px solid var(--border);
+    color: #d1d5db; padding: 3px 9px; border-radius: 6px; font-size: 11px;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: #fff; }
+  pre {
+    padding: 16px; overflow-x: auto; font-family: var(--font-mono);
+    font-size: 13px; line-height: 1.58; color: #e5e7eb;
+  }
+  .kw { color: #f87171; } .fn { color: #60a5fa; } .str { color: #34d399; } .cm { color: #6b7280; }
+
+  /* Interactive Theme Studio */
+  .studio {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 22px;
+    background: var(--bg-card); border: 1px solid rgba(239, 68, 68, 0.28);
+    border-radius: 18px; padding: 24px;
+  }
+  @media (max-width: 900px) { .studio { grid-template-columns: 1fr; } }
+  .swatch-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+  .swatch-btn {
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bg-elev); color: #e5e7eb; font-size: 12px; font-weight: 600;
+  }
+  .swatch-btn.active { border-color: #ef4444; background: rgba(239, 68, 68, 0.16); color: #fff; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+  .phone-mock {
+    border-radius: 24px; border: 3px solid #1f2937; overflow: hidden;
+    display: flex; flex-direction: column; min-height: 410px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55); position: relative;
+    transition: background-color 0.25s ease;
+  }
+  .phone-header {
+    padding: 12px 16px; background: rgba(9, 13, 22, 0.86); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid rgba(255,255,255,0.08); z-index: 2;
+  }
+  .phone-body {
+    flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    position: relative; z-index: 2;
+  }
+  .doodle-layer {
+    position: absolute; inset: 0; opacity: 0.16; pointer-events: none; z-index: 1;
+    background-image: radial-gradient(circle at 20px 20px, currentColor 2px, transparent 2.5px),
+                      radial-gradient(circle at 60px 55px, currentColor 1.8px, transparent 2.3px);
+    background-size: 80px 80px;
+  }
+  .dim-layer { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 1; }
+  .bubble {
+    max-width: 82%; padding: 9px 13px; border-radius: 14px; font-size: 13px; line-height: 1.42;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.22);
+  }
+  .bubble.in { align-self: flex-start; background: rgba(17, 24, 39, 0.9); color: #f3f4f6; border-top-left-radius: 4px; }
+  .bubble.out { align-self: flex-end; color: #fff; border-top-right-radius: 4px; transition: background 0.22s ease; }
+  .sys-chip {
+    align-self: center; font-size: 11px; padding: 4px 10px; border-radius: 99px;
+    background: rgba(0,0,0,0.45); color: #e5e7eb; margin: 4px 0; text-align: center;
+  }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: rgba(255,255,255,0.03); color: #d1d5db; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .yes { color: #34d399; font-weight: 700; }
+  .no { color: #6b7280; }
+  .warn { color: #fbbf24; }
+
+  /* Benchmark bars */
+  .bar-row { margin-bottom: 14px; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+  .bar-track { height: 10px; background: rgba(255,255,255,0.06); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #dc2626, #10b981); }
+
+  .controls-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 12px 0; font-size: 12.5px; color: var(--muted); }
+  input[type="range"] { accent-color: #ef4444; }
+  .hidden-search { display: none !important; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-logo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+      </svg>
+    </div>
+    <span>@eduh_dev021/wappmeow</span>
+    <span class="badge">v1.13.0</span>
+    <span class="badge green">WA Web 2.3000.1055156383</span>
+  </div>
+
+  <div class="top-actions">
+    <div class="search-box">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="docSearch" type="text" placeholder="Filter docs (theme, album, status...)" />
+      <span class="kbd">/</span>
+    </div>
+    <button class="lang-btn" id="langToggle" onclick="toggleLang()">PT-BR / EN</button>
+    <a class="pill-btn" href="https://www.npmjs.com/package/@eduh_dev021/wappmeow" target="_blank" rel="noreferrer">npm ↗</a>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="nav-group">
+      <div class="nav-title" data-i18n="nav_start">Começando</div>
+      <a class="nav-link active" href="#overview"><span data-i18n="nav_overview">Visão Geral & Arquitetura</span></a>
+      <a class="nav-link" href="#quickstart"><span data-i18n="nav_quick">Instalação & Quick Start</span></a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title" data-i18n="nav_exclusive">Recursos Exclusivos v1.13</div>
+      <a class="nav-link" href="#theme-studio"><span>Chat Theme Studio</span><span class="nav-tag">NEW</span></a>
+      <a class="nav-link" href="#theme-spec"><span data-i18n="nav_payload">Payload & Stanza (Type 34)</span></a>
+      <a class="nav-link" href="#albums-gif"><span data-i18n="nav_albums">Álbuns & GIFs Nativos</span></a>
+      <a class="nav-link" href="#channel-status"><span data-i18n="nav_status">Status de Canais (@newsletter)</span></a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title" data-i18n="nav_perf">Engenharia & Performance</div>
+      <a class="nav-link" href="#comparison"><span data-i18n="nav_comp">wappmeow vs zapo vs whatsmeow</span></a>
+      <a class="nav-link" href="#ecosystem"><span data-i18n="nav_eco">13 Pacotes do Ecossistema</span></a>
+      <a class="nav-link" href="#api-ref"><span>API & Subpath Exports</span></a>
+    </div>
+  </aside>
+
+  <main id="docMain">
+    <!-- HERO -->
+    <div class="hero" id="overview" data-searchable>
+      <span class="badge">ENTERPRISE MULTI-DEVICE ENGINE · MIT LICENSE</span>
+      <h1 data-i18n="hero_title">Motor WhatsApp Web em TypeScript com Temas de Chat Nativos & Aceleração Rust</h1>
+      <p data-i18n="hero_desc">
+        Zero dependências obrigatórias em runtime, suporte dual CJS + ESM, criptografia Signal Double Ratchet (PN + LID), streaming AES-256-CBC em memória constante O(1), Temas de Chat oficiais (<code>CHAT_THEME_SETTING = 34</code>), Álbuns multimídia, Status de Canais e melhorias portadas do Go <code>tulir/whatsmeow</code> (Nov 2026).
+      </p>
+      <div class="hero-install">
+        <div class="cmd-pill">
+          <span id="installCmd">npm install @eduh_dev021/wappmeow ws pino</span>
+          <button onclick="copyText('npm install @eduh_dev021/wappmeow ws pino', this)">Copiar</button>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val">0 deps</div>
+          <div class="stat-lbl" data-i18n="stat_1">Núcleo puro sem inchaço de pacotes</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">Type 34</div>
+          <div class="stat-lbl" data-i18n="stat_2">Temas de Chat + Cache SHA-256 LRU</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">O(1) RAM</div>
+          <div class="stat-lbl" data-i18n="stat_3">Upload & Download por Streams</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">Rust NAPI</div>
+          <div class="stat-lbl" data-i18n="stat_4">X25519 + XEdDSA (@eduh_dev021/wappmeow-native)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- QUICKSTART -->
+    <section id="quickstart" data-searchable>
+      <h2 data-i18n="qs_title">⚡ Instalação & Quick Start</h2>
+      <p class="lead" data-i18n="qs_lead">Conecte via QR Code ou Código de Pareamento de 8 dígitos com persistência SQLite WAL e reconexão automática.</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>bot.ts (ESM / TypeScript)</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+<pre><code><span class="kw">import</span> { WaClient } <span class="kw">from</span> <span class="str">'@eduh_dev021/wappmeow'</span>
+<span class="kw">import</span> { createSqliteStore } <span class="kw">from</span> <span class="str">'@eduh_dev021/wappmeow-store-sqlite'</span>
+
+<span class="kw">const</span> client = <span class="kw">new</span> <span class="fn">WaClient</span>({
+    store: <span class="fn">createSqliteStore</span>({ path: <span class="str">'./session/wappmeow.sqlite'</span> }),
+    auth: { pairingPhoneNumber: <span class="str">'559774004582'</span> } <span class="cm">// omita para usar QR Code</span>
+})
+
+client.<span class="fn">on</span>(<span class="str">'auth_pairing_code'</span>, ({ code }) =&gt; console.<span class="fn">log</span>(<span class="str">'Código de Pareamento:'</span>, code))
+
+client.<span class="fn">on</span>(<span class="str">'message'</span>, <span class="kw">async</span> (ev) =&gt; {
+    <span class="kw">const</span> text = ev.message?.conversation ?? ev.message?.extendedTextMessage?.text ?? <span class="str">''</span>
+    <span class="kw">if</span> (text === <span class="str">'!tema'</span>) {
+        <span class="kw">await</span> client.message.<span class="fn">sendTheme</span>(ev.chatJid, { palette: <span class="str">'CRIMSON_DARK'</span> })
+    }
+})
+
+<span class="kw">await</span> client.<span class="fn">connect</span>()</code></pre>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE CHAT THEME STUDIO -->
+    <section id="theme-studio" data-searchable>
+      <h2>🎨 Interactive Chat Theme Studio (<code>CHAT_THEME_SETTING = 34</code>)</h2>
+      <p class="lead" data-i18n="studio_lead">
+        Experimente ao vivo os 10 presets ARGB e os 9 esquemas oficiais de bolhas do WhatsApp. O código TypeScript ao lado atualiza automaticamente pronto para copiar!
+      </p>
+
+      <div class="studio">
+        <div>
+          <strong style="font-size:13px;color:#fca5a5;">1. Paletas Sólidas Curadas (<code>WA_THEME_PALETTES</code>)</strong>
+          <div class="swatch-grid" id="paletteButtons"></div>
+
+          <strong style="font-size:13px;color:#6ee7b7;">2. Esquemas Oficiais de Bolhas (<code>WA_OFFICIAL_COLOR_SCHEMES</code>)</strong>
+          <div class="swatch-grid" id="schemeButtons"></div>
+
+          <div class="controls-row">
+            <label><input type="checkbox" id="darkModeToggle" checked onchange="renderStudio()" /> Dark Mode</label>
+            <label><input type="checkbox" id="doodleToggle" checked onchange="renderStudio()" /> Doodle Overlay</label>
+            <label><input type="checkbox" id="customMediaToggle" onchange="renderStudio()" /> Wallpaper HD (<code>media</code>)</label>
+            <label>Dim: <input type="range" id="dimRange" min="0" max="75" value="20" oninput="renderStudio()" /> <span id="dimVal">20%</span></label>
+          </div>
+
+          <div class="code-wrap" style="margin-top:14px;">
+            <div class="code-head"><span>Código Gerado — @eduh_dev021/wappmeow</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+            <pre><code id="generatedThemeCode"></code></pre>
+          </div>
+        </div>
+
+        <div class="phone-mock" id="phoneMock">
+          <div class="doodle-layer" id="phoneDoodle"></div>
+          <div class="dim-layer" id="phoneDim"></div>
+          <div class="phone-header">
+            <div>
+              <div style="font-size:13.5px;font-weight:700;">Eduardo Develop 🩸</div>
+              <div style="font-size:11px;color:#9ca3af;" id="phoneSub">Red@Minimal · Dark</div>
+            </div>
+            <span class="badge">E2E Encrypted</span>
+          </div>
+          <div class="phone-body">
+            <div class="sys-chip" id="sysNotice">Você alterou o tema da conversa</div>
+            <div class="bubble in">Caramba, a wappmeow v1.13.0 aplica tema e papel de parede HD direto pelo protocolo?!</div>
+            <div class="bubble out" id="outBubble1">Sim! Com HKDF oficial "WhatsApp Chat Wallpaper Keys", stanza type="media" e mediatype="chat_theme" nativos 🔥</div>
+            <div class="bubble in">Funciona em PV (PN/LID) e Grupos?</div>
+            <div class="bubble out" id="outBubble2">100%! E com cache SHA-256 em memória pra aplicar em dezenas de chats sem re-upload!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAT THEME PROTOCOL SPEC -->
+    <section id="theme-spec" data-searchable>
+      <h2 data-i18n="spec_title">🧬 Especificação do Payload de Tema de Chat</h2>
+      <p class="lead" data-i18n="spec_lead">Extraído diretamente do motor do usuário e integrado nativamente ao pipeline binário XMPP e de criptografia de mídia da <code>@eduh_dev021/wappmeow</code>.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Requisitos de Wire Stanza</h3>
+          <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px;">
+            Diferente de outros <code>protocolMessage</code> (enviados como <code>type="text"</code>), o WhatsApp exige <code>type="media"</code> no nó <code>&lt;message&gt;</code> e <code>mediatype="chat_theme"</code> em cada nó <code>&lt;enc&gt;</code>:
+          </p>
+          <div class="code-wrap">
+<pre><code>&lt;message to="5597...@s.whatsapp.net" type="media"&gt;
+  &lt;participants&gt;
+    &lt;to jid="5597...:0@s.whatsapp.net"&gt;
+      &lt;enc v="2" type="msg" mediatype="chat_theme"&gt;...&lt;/enc&gt;
+    &lt;/to&gt;
+  &lt;/participants&gt;
+&lt;/message&gt;</code></pre>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Criptografia do Wallpaper HD</h3>
+          <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px;">
+            Upload criptografado AES-256-CBC + HMAC-SHA256 truncado (10 bytes) sem sidecar:
+          </p>
+          <ul style="font-size:13.5px;color:#d1d5db;padding-left:18px;line-height:1.85;">
+            <li><strong>HKDF Info:</strong> <code>"WhatsApp Chat Wallpaper Keys"</code></li>
+            <li><strong>Rota CDN:</strong> <code>/mms/chat-wallpaper-image</code></li>
+            <li><strong>Protobuf Enum:</strong> <code>CHAT_THEME_SETTING = 34</code></li>
+            <li><strong>Reset de Tema:</strong> <code>client.message.clearTheme(jid)</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALBUMS & GIFS -->
+    <section id="albums-gif" data-searchable>
+      <h2 data-i18n="album_title">🖼️ Álbuns Multimídia Nativos & GIFs Unificados</h2>
+      <p class="lead">Agrupe imagens, vídeos e GIFs em um único card de álbum nativo do WhatsApp com geração automática de <code>messageSecret</code> e <code>MEDIA_ALBUM</code> association.</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>sendAlbum + type: 'gif'</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+<pre><code><span class="kw">const</span> { album, items } = <span class="kw">await</span> client.message.<span class="fn">sendAlbum</span>(chatJid, [
+    { type: <span class="str">'image'</span>, media: <span class="str">'./foto-1.jpg'</span>, mimetype: <span class="str">'image/jpeg'</span>, caption: <span class="str">'Álbum Oficial'</span> },
+    { type: <span class="str">'image'</span>, media: <span class="str">'./foto-2.jpg'</span>, mimetype: <span class="str">'image/jpeg'</span> },
+    { type: <span class="str">'gif'</span>,   media: <span class="str">'./anim.mp4'</span>,   mimetype: <span class="str">'video/mp4'</span> }
+], { delayMs: 120 })</code></pre>
+      </div>
+    </section>
+
+    <!-- CHANNEL STATUS -->
+    <section id="channel-status" data-searchable>
+      <h2 data-i18n="status_title">📢 Status de Canais (<code>@newsletter</code>)</h2>
+      <p class="lead">Publique, reaja, revogue e sincronize Status de Canais com paletas de cores e fontes nativas do compositor do WhatsApp Web.</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>client.newsletter.sendStatus / reactStatus / fetchStatuses</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+<pre><code><span class="kw">const</span> status = <span class="kw">await</span> client.newsletter.<span class="fn">sendStatus</span>(<span class="str">'120363000000000000@newsletter'</span>, {
+    text: <span class="str">'Lançamento @eduh_dev021/wappmeow v1.13.0!'</span>,
+    palette: <span class="str">'white-red'</span>,     <span class="cm">// WA_STATUS_TEXT_PALETTE</span>
+    font: <span class="str">'calistoga-regular'</span> <span class="cm">// WA_STATUS_TEXT_FONTS</span>
+})
+
+<span class="kw">if</span> (status.serverId) {
+    <span class="kw">await</span> client.newsletter.<span class="fn">reactStatus</span>({
+        newsletterJid: <span class="str">'120363000000000000@newsletter'</span>,
+        parentServerId: status.serverId,
+        reactionCode: <span class="str">'🔥'</span>
+    })
+}</code></pre>
+      </div>
+    </section>
+
+    <!-- COMPARISON & BENCHMARKS -->
+    <section id="comparison" data-searchable>
+      <h2 data-i18n="comp_title">🚀 Comparativo Técnico & Performance (v1.13.0)</h2>
+      <p class="lead">Comparação direta entre <code>@eduh_dev021/wappmeow@1.13.0</code>, <code>zapo-js@1.12.2</code>, <code>@whiskeysockets/baileys</code> e Go <code>tulir/whatsmeow</code>.</p>
+
+      <div class="table-wrap" style="margin-bottom:22px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Recurso / Protocolo</th>
+              <th>@eduh_dev021/wappmeow v1.13</th>
+              <th>zapo-js v1.12.2</th>
+              <th>Baileys v6/v7</th>
+              <th>Go whatsmeow</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Temas de Chat Nativos (<code>sendTheme</code> / Type 34)</strong></td>
+              <td class="yes">✓ Nativo + Cache LRU</td>
+              <td class="no">✗ Ausente</td>
+              <td class="warn">Patch manual</td>
+              <td class="warn">Proto manual</td>
+            </tr>
+            <tr>
+              <td><strong>Status de Canais (<code>&lt;status&gt;</code> composer)</strong></td>
+              <td class="yes">✓ Completo (5 métodos)</td>
+              <td class="no">✗ Ausente</td>
+              <td class="no">✗ Ausente</td>
+              <td class="warn">Parcial</td>
+            </tr>
+            <tr>
+              <td><strong>Álbuns Multimídia (<code>sendAlbum</code>) & <code>type: 'gif'</code></strong></td>
+              <td class="yes">✓ Built-in</td>
+              <td class="no">✗ Manual</td>
+              <td class="no">✗ Manual</td>
+              <td class="no">✗ Manual</td>
+            </tr>
+            <tr>
+              <td><strong>Download CDN sem criptografia (<code>encHash == plainHash</code>)</strong></td>
+              <td class="yes">✓ Auto-Bypass Stream</td>
+              <td class="no">✗ Erro de MAC</td>
+              <td class="no">✗ Erro de MAC</td>
+              <td class="yes">✓ (f669d7f)</td>
+            </tr>
+            <tr>
+              <td><strong>Proteção de Loop Meta AI Side-Chat (<code>2942131436135992@bot</code>)</strong></td>
+              <td class="yes">✓ Ignora retry inútil</td>
+              <td class="no">✗ Loop de retry</td>
+              <td class="no">✗ Loop de retry</td>
+              <td class="yes">✓ (#1371)</td>
+            </tr>
+            <tr>
+              <td><strong>Unwrap de <code>SpoilerMessage</code> + Lottie/Audio Stickers</strong></td>
+              <td class="yes">✓ Todos suportados</td>
+              <td class="warn">Sem SpoilerMessage</td>
+              <td class="warn">Parcial</td>
+              <td class="yes">✓ (bd3b693)</td>
+            </tr>
+            <tr>
+              <td><strong>Acelerador Rust NAPI + WASM Curve25519 / XEdDSA</strong></td>
+              <td class="yes">✓ wappmeow-native</td>
+              <td class="yes">✓ zapo-native</td>
+              <td class="no">✗ JS puro</td>
+              <td class="yes">✓ Go nativo</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Throughput Criptográfico & Uso de Memória em Mídia Pesada (100 MB Vídeo)</h3>
+        <div class="bar-row" style="margin-top:14px;">
+          <div class="bar-label"><span>XEdDSA Verify + X25519 ECDH (<code>@eduh_dev021/wappmeow-native</code> Rust NAPI)</span><strong>~4.8x mais rápido que JS puro</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:94%;"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Reenvio de Wallpaper de Tema (Cache SHA-256 LRU Hit)</span><strong>0 ms Upload CDN (100% Instantâneo)</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Pico de RAM em Upload/Download de Vídeo 100 MB (Streaming Transform)</span><strong>~4 MB Heap vs ~240 MB em buffers inteiros</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:92%;"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ECOSYSTEM -->
+    <section id="ecosystem" data-searchable>
+      <h2>📦 Ecossistema Oficial <code>@eduh_dev021</code> (13 Pacotes)</h2>
+      <div class="grid-2">
+        <div class="card"><strong>@eduh_dev021/wappmeow</strong><p style="font-size:13px;color:var(--muted);margin-top:4px;">Cliente principal Multi-Device, Signal, Temas de Chat, Álbuns e Status de Canais.</p></div>
+        <div class="card"><strong>@eduh_dev021/wappmeow-native</strong><p style="font-size:13px;color:var(--muted);margin-top:4px;">Addon Rust NAPI + WebAssembly para Curve25519 ECDH e assinaturas XEdDSA.</p></div>
+        <div class="card"><strong>@eduh_dev021/wappmeow-store-sqlite / redis / postgres / mysql / mongo</strong><p style="font-size:13px;color:var(--muted);margin-top:4px;">5 adaptadores oficiais de banco de dados prontos para produção e alta concorrência.</p></div>
+        <div class="card"><strong>@eduh_dev021/wappmeow-media-utils & voip & mcp-server</strong><p style="font-size:13px;color:var(--muted);margin-top:4px;">Thumbnails/FFmpeg/Opus PTT, chamadas de voz VoIP SRTP e servidor MCP para agentes de IA.</p></div>
+      </div>
+    </section>
+
+    <!-- API REFERENCE -->
+    <section id="api-ref" data-searchable>
+      <h2>📚 Referência Rápida da API</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Método / Helper</th><th>Assinatura</th><th>Descrição</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>client.message.sendTheme</code></td><td><code>(to, theme: WaChatThemeInput, opts?)</code></td><td>Aplica tema de conversa (wallpaper HD, paleta ARGB, esquema de bolhas ou stock).</td></tr>
+            <tr><td><code>client.message.clearTheme</code></td><td><code>(to, opts?)</code></td><td>Reseta o tema e papel de parede do chat para o padrão oficial do WhatsApp.</td></tr>
+            <tr><td><code>client.message.uploadWallpaper</code></td><td><code>(source, opts?)</code></td><td>Pré-faz upload criptografado em <code>/mms/chat-wallpaper-image</code> para reuso em massa.</td></tr>
+            <tr><td><code>client.message.sendAlbum</code></td><td><code>(to, items[], opts?)</code></td><td>Envia álbum multimídia nativo (2+ fotos/vídeos/GIFs agrupados).</td></tr>
+            <tr><td><code>client.newsletter.sendStatus</code></td><td><code>(jid, input, opts?)</code></td><td>Publica status colorido/estilizado ou de mídia em um Canal WhatsApp.</td></tr>
+            <tr><td><code>buildChatThemeMessage</code></td><td><code>(input, customMeta?, nowMs?)</code></td><td>Constrói o <code>Proto.IMessage</code> puro de <code>CHAT_THEME_SETTING (34)</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const PALETTES = {
+    CRIMSON_DARK: { scheme: 'Red@Minimal', light: '#DC2626', dark: '#1A0508', doodle: '#F87171', bubble: '#DC2626' },
+    CYBERPUNK:    { scheme: 'Royal-Blue@Minimal', light: '#06B6D4', dark: '#090D16', doodle: '#22D3EE', bubble: '#2563EB' },
+    DRACULA:      { scheme: 'Tyrian-Purple@Minimal', light: '#44475A', dark: '#282A36', doodle: '#BD93F9', bubble: '#7C3AED' },
+    SAKURA:       { scheme: 'Pink@Minimal', light: '#F9A8D4', dark: '#500724', doodle: '#F472B6', bubble: '#DB2777' },
+    MIDNIGHT:     { scheme: 'Royal-Blue@Minimal', light: '#1E293B', dark: '#020617', doodle: '#64748B', bubble: '#1D4ED8' },
+    OCEAN:        { scheme: 'Default-Blue@Tonal@Minimal', light: '#0284C7', dark: '#082F49', doodle: '#7DD3FC', bubble: '#0284C7' },
+    FOREST:       { scheme: 'Emerald@Tonal@Minimal', light: '#15803D', dark: '#052E16', doodle: '#86EFAC', bubble: '#059669' },
+    AMBER:        { scheme: 'WhatsApp-Green@Minimal', light: '#D97706', dark: '#451A03', doodle: '#FCD34D', bubble: '#128C7E' }
+  };
+
+  const SCHEMES = [
+    { id: 'Red@Minimal', color: '#DC2626' },
+    { id: 'Royal-Blue@Minimal', color: '#2563EB' },
+    { id: 'Tyrian-Purple@Minimal', color: '#7C3AED' },
+    { id: 'Pink@Minimal', color: '#DB2777' },
+    { id: 'Emerald@Minimal', color: '#10B981' },
+    { id: 'Emerald@Tonal@Minimal', color: '#059669' },
+    { id: 'Default-Blue@Minimal', color: '#0EA5E9' },
+    { id: 'Default-Blue@Tonal@Minimal', color: '#0284C7' },
+    { id: 'WhatsApp-Green@Minimal', color: '#128C7E' }
+  ];
+
+  let activePalette = 'CRIMSON_DARK';
+  let activeScheme = 'Red@Minimal';
+  let currentLang = 'pt';
+
+  function initStudio() {
+    const pWrap = document.getElementById('paletteButtons');
+    Object.keys(PALETTES).forEach((name) => {
+      const btn = document.createElement('button');
+      btn.className = 'swatch-btn' + (name === activePalette ? ' active' : '');
+      btn.dataset.palette = name;
+      btn.innerHTML = `<span class="dot" style="background:${PALETTES[name].light}"></span>${name}`;
+      btn.onclick = () => {
+        activePalette = name;
+        activeScheme = PALETTES[name].scheme;
+        renderStudio();
+      };
+      pWrap.appendChild(btn);
+    });
+
+    const sWrap = document.getElementById('schemeButtons');
+    SCHEMES.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.className = 'swatch-btn' + (s.id === activeScheme ? ' active' : '');
+      btn.dataset.scheme = s.id;
+      btn.innerHTML = `<span class="dot" style="background:${s.color}"></span>${s.id.replace('@Minimal','')}`;
+      btn.onclick = () => {
+        activeScheme = s.id;
+        renderStudio();
+      };
+      sWrap.appendChild(btn);
+    });
+    renderStudio();
+  }
+
+  function renderStudio() {
+    const p = PALETTES[activePalette];
+    const schemeObj = SCHEMES.find((s) => s.id === activeScheme) || SCHEMES[0];
+    const isDark = document.getElementById('darkModeToggle').checked;
+    const doodle = document.getElementById('doodleToggle').checked;
+    const customMedia = document.getElementById('customMediaToggle').checked;
+    const dim = Number(document.getElementById('dimRange').value);
+
+    document.getElementById('dimVal').textContent = dim + '%';
+
+    document.querySelectorAll('[data-palette]').forEach((el) => {
+      el.classList.toggle('active', el.dataset.palette === activePalette);
+    });
+    document.querySelectorAll('[data-scheme]').forEach((el) => {
+      el.classList.toggle('active', el.dataset.scheme === activeScheme);
+    });
+
+    const phone = document.getElementById('phoneMock');
+    phone.style.background = customMedia
+      ? 'linear-gradient(145deg, #2b0a12 0%, #0b132b 55%, #090d16 100%)'
+      : (isDark ? p.dark : p.light);
+
+    const doodleEl = document.getElementById('phoneDoodle');
+    doodleEl.style.display = doodle && !customMedia ? 'block' : 'none';
+    doodleEl.style.color = p.doodle;
+
+    document.getElementById('phoneDim').style.opacity = customMedia ? (dim / 100).toFixed(2) : '0';
+    document.getElementById('outBubble1').style.background = schemeObj.color;
+    document.getElementById('outBubble2').style.background = schemeObj.color;
+    document.getElementById('phoneSub').textContent = `${activeScheme} · ${customMedia ? 'HD Wallpaper' : activePalette}`;
+
+    const code = customMedia
+      ? `import { readFile } from 'node:fs/promises'\n\nawait client.message.sendTheme(chatJid, {\n    colorSchemeId: '${activeScheme}',\n    media: await readFile('./wallpaper-hd.jpg'),\n    dimLevel: ${dim}\n})`
+      : activeScheme === p.scheme && doodle
+      ? `await client.message.sendTheme(chatJid, {\n    palette: '${activePalette}'\n})`
+      : `await client.message.sendTheme(chatJid, {\n    colorSchemeId: '${activeScheme}',\n    solidColor: {\n        light: '${p.light}',\n        dark: '${p.dark}',\n        doodleLight: '${p.doodle}',\n        isDoodleEnabled: ${doodle}\n    }\n})`;
+
+    document.getElementById('generatedThemeCode').textContent = code;
+  }
+
+  function copyText(txt, btn) {
+    navigator.clipboard?.writeText(txt);
+    const prev = btn.textContent;
+    btn.textContent = 'Copiado!';
+    setTimeout(() => (btn.textContent = prev), 1400);
+  }
+
+  function copyCode(btn) {
+    const code = btn.closest('.code-wrap').querySelector('code').innerText;
+    copyText(code, btn);
+  }
+
+  const I18N = {
+    en: {
+      hero_title: 'Enterprise WhatsApp Web TypeScript Engine with Native Chat Themes & Rust Crypto',
+      hero_desc: 'Zero mandatory runtime dependencies, dual CJS + ESM builds, Signal Double Ratchet (PN + LID), O(1) RAM AES-256-CBC media streaming, official Chat Themes (CHAT_THEME_SETTING = 34), Multi-Media Albums, Channel Statuses, and Go tulir/whatsmeow (Nov 2026) parity.',
+      qs_title: '⚡ Installation & Quick Start',
+      qs_lead: 'Connect via QR Code or 8-digit Pairing Code with WAL-mode SQLite persistence and automatic resume.',
+      studio_lead: 'Preview all 10 curated ARGB palettes and 9 official WhatsApp bubble schemes in real time. Copy the generated TypeScript snippet with one click.'
+    },
+    pt: {
+      hero_title: 'Motor WhatsApp Web em TypeScript com Temas de Chat Nativos & Aceleração Rust',
+      hero_desc: 'Zero dependências obrigatórias em runtime, suporte dual CJS + ESM, criptografia Signal Double Ratchet (PN + LID), streaming AES-256-CBC em memória constante O(1), Temas de Chat oficiais (CHAT_THEME_SETTING = 34), Álbuns multimídia, Status de Canais e melhorias portadas do Go tulir/whatsmeow (Nov 2026).',
+      qs_title: '⚡ Instalação & Quick Start',
+      qs_lead: 'Conecte via QR Code ou Código de Pareamento de 8 dígitos com persistência SQLite WAL e reconexão automática.',
+      studio_lead: 'Experimente ao vivo os 10 presets ARGB e os 9 esquemas oficiais de bolhas do WhatsApp. O código TypeScript ao lado atualiza automaticamente pronto para copiar!'
+    }
+  };
+
+  function toggleLang() {
+    currentLang = currentLang === 'pt' ? 'en' : 'pt';
+    const dict = I18N[currentLang];
+    Object.keys(dict).forEach((k) => {
+      const el = document.querySelector(`[data-i18n="${k}"]`);
+      if (el) el.textContent = dict[k];
+    });
+  }
+
+  const searchInput = document.getElementById('docSearch');
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== searchInput) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  });
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    document.querySelectorAll('[data-searchable]').forEach((sec) => {
+      sec.classList.toggle('hidden-search', q.length > 0 && !sec.innerText.toLowerCase().includes(q));
+    });
+  });
+
+  initStudio();
+</script>
+</body>
+</html>

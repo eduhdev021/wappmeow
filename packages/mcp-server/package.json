@@ -1,0 +1,65 @@
+{
+    "name": "@eduh_dev021/wappmeow-mcp-server",
+    "version": "1.2.0",
+    "description": "MCP server exposing zapo-js WaClient as dynamic tools for end-to-end testing",
+    "license": "MIT",
+    "author": {
+        "name": "eduh_dev021",
+        "email": "kentakakura021028@gmail.com",
+        "url": "https://www.npmjs.com/~eduh_dev021"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eduhdev021/wappmeow.git",
+        "directory": "packages/mcp-server"
+    },
+    "main": "dist/index.js",
+    "module": "dist/esm/index.js",
+    "types": "dist/index.d.ts",
+    "bin": {
+        "zapo-mcp-server": "./dist/bin.js"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "require": "./dist/index.js",
+            "import": "./dist/esm/index.js",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.cjs.json && tsc -p tsconfig.build.esm.json && node ../../scripts/finalize-esm-build.cjs",
+        "typecheck": "tsc --noEmit",
+        "test": "node --import tsx --test \"src/**/__tests__/**/*.test.ts\"",
+        "start": "node --import tsx src/bin.ts",
+        "dev": "cross-env MCP_TRANSPORT=http MCP_EVAL_ENABLED=1 MCP_LOG_LEVEL=trace MCP_AUTH_PATH=../../.auth/state.sqlite node ../../scripts/dev-watch.cjs --watch ../../src --watch ../../packages --watch ../../spec -- node --import tsx src/bin.ts"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.29.0",
+        "@eduh_dev021/wappmeow-media-utils": "^1.0.0",
+        "@eduh_dev021/wappmeow-store-sqlite": "^1.1.0",
+        "@eduh_dev021/wappmeow-wam": "^0.1.0",
+        "better-sqlite3": "^12.6.2"
+    },
+    "peerDependencies": {
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "devDependencies": {
+        "@eduh_dev021/wappmeow-fake-server": "file:../fake-server",
+        "cross-env": "^7.0.3",
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "engines": {
+        "node": ">=20.9.0"
+    },
+    "homepage": "https://github.com/eduhdev021/wappmeow/tree/main/packages/mcp-server#readme",
+    "bugs": {
+        "url": "https://github.com/eduhdev021/wappmeow/issues"
+    }
+}

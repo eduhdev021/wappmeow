@@ -1,0 +1,54 @@
+{
+    "name": "@eduh_dev021/wappmeow-store-postgres",
+    "version": "1.2.0",
+    "description": "PostgreSQL store provider for zapo-js",
+    "license": "MIT",
+    "author": {
+        "name": "eduh_dev021",
+        "email": "kentakakura021028@gmail.com",
+        "url": "https://www.npmjs.com/~eduh_dev021"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eduhdev021/wappmeow.git",
+        "directory": "packages/store-postgres"
+    },
+    "main": "dist/index.js",
+    "module": "dist/esm/index.js",
+    "types": "dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "require": "./dist/index.js",
+            "import": "./dist/esm/index.js",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.cjs.json && tsc -p tsconfig.build.esm.json && node ../../scripts/finalize-esm-build.cjs",
+        "typecheck": "tsc --noEmit",
+        "test": "node --import tsx --test \"src/**/__tests__/**/*.test.ts\""
+    },
+    "peerDependencies": {
+        "@eduh_dev021/wappmeow": ">=1.12.0",
+        "pg": ">=8.0.0"
+    },
+    "devDependencies": {
+        "@types/pg": "^8.11.0",
+        "pg": "^8.14.1",
+        "@eduh_dev021/wappmeow": ">=1.12.0"
+    },
+    "engines": {
+        "node": ">=20.9.0"
+    },
+    "homepage": "https://github.com/eduhdev021/wappmeow/tree/main/packages/store-postgres#readme",
+    "bugs": {
+        "url": "https://github.com/eduhdev021/wappmeow/issues"
+    }
+}
