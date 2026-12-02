@@ -64,6 +64,8 @@ import {
     toStickerAudio,
     toWebpSticker,
     WA_AUDIO_STICKER_MIMETYPE,
+    WA_DEFAULT_MAX_AUDIO_SECONDS,
+    WA_DEFAULT_MAX_STICKER_SECONDS,
     WA_MAX_AUDIO_STICKER_OGG_BYTES,
     WA_MAX_AUDIO_STICKER_WEBP_BYTES,
     type WaSendAudioStickerMessage
@@ -503,10 +505,15 @@ async function buildAudioStickerMediaMessage(
             : content.media
 
     const prepareSticker = async () => {
+        const maxBytes = content.maxStickerBytes ?? WA_MAX_AUDIO_STICKER_WEBP_BYTES
         if (autoConvert) {
             return toWebpSticker(visualInput, {
                 ffmpegPath: content.ffmpegPath,
-                maxSeconds: content.maxStickerSeconds
+                maxSeconds: content.maxStickerSeconds ?? WA_DEFAULT_MAX_STICKER_SECONDS,
+                maxBytes,
+                fps: content.stickerFps,
+                quality: content.stickerQuality,
+                crop: content.crop
             })
         }
         const bytes = await readAudioStickerSourceBytes(visualInput)
@@ -515,8 +522,8 @@ async function buildAudioStickerMediaMessage(
                 'audio-sticker media is not a valid WebP buffer (enable autoConvert or pass WebP)'
             )
         }
-        if (bytes.byteLength > WA_MAX_AUDIO_STICKER_WEBP_BYTES) {
-            throw new Error('audio-sticker WebP exceeds 2 MiB limit')
+        if (bytes.byteLength > maxBytes) {
+            throw new Error(`audio-sticker WebP exceeds ${maxBytes} bytes (1 MB) limit`)
         }
         const meta = detectWebpMetadata(bytes)!
         return { bytes, ...meta }
@@ -538,7 +545,7 @@ async function buildAudioStickerMediaMessage(
         if (autoConvert) {
             const converted = await toStickerAudio(audioSource, {
                 ffmpegPath: content.ffmpegPath,
-                maxSeconds: content.maxAudioSeconds
+                maxSeconds: content.maxAudioSeconds ?? WA_DEFAULT_MAX_AUDIO_SECONDS
             })
             return {
                 bytes: converted.bytes,
@@ -552,7 +559,7 @@ async function buildAudioStickerMediaMessage(
             )
         }
         if (bytes.byteLength > WA_MAX_AUDIO_STICKER_OGG_BYTES) {
-            throw new Error('audio-sticker OGG/Opus exceeds 16 MiB limit')
+            throw new Error('audio-sticker OGG/Opus exceeds 64 MiB limit')
         }
         const detectedSecs = parseOggOpusDurationSeconds(bytes) ?? 1
         return { bytes, seconds: content.audioSeconds ?? detectedSecs }

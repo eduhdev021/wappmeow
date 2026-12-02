@@ -1,5 +1,11 @@
 # Changelog — `@eduh_dev021/wappmeow`
 
+## 1.14.1
+
+- **Compressão Progressiva Automática `<= 1 MB` na Figurinha + Áudio Longo (até 10+ minutos)**:
+  - `toWebpSticker` / `sendAudioSticker` agora comprimem automaticamente qualquer imagem, GIF, vídeo ou WebP grande em múltiplos estágios (`libwebp` `-compression_level 6`, ajuste progressivo de FPS/qualidade/escala interna com canvas `512x512` transparente) garantindo **nunca passar de `1 MB` (`1_000_000` bytes)** e preservando **até `15` segundos** de animação (`WA_DEFAULT_MAX_STICKER_SECONDS = 15`).
+  - `toStickerAudio` / `sendAudioSticker` suportam **áudios de até `10` minutos (`600s`) por padrão** (`WA_DEFAULT_MAX_AUDIO_SECONDS = 600`, Opus `48k` VBR até `64 MiB`), ou duração **100% ilimitada** passando `maxAudioSeconds: 0`.
+
 ## 1.14.0
 
 - **Suporte Nativo Completo a Figurinhas com Áudio (`audioStickerMessage` — campo 134 + `StickerMessage.audioMessage` campo 26)**:

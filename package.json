@@ -1,6 +1,6 @@
 {
     "name": "@eduh_dev021/wappmeow",
-    "version": "1.14.0",
+    "version": "1.14.1",
     "description": "Enterprise WhatsApp Web & Mobile Multi-Device TypeScript Engine — Native Audio Stickers, Chat Themes, Rust Curve25519/XEdDSA Acceleration, Channel Status, Multi-Media Albums & Signal Protocol",
     "keywords": [
         "whatsapp",

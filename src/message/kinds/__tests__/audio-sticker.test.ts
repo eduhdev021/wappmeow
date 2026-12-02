@@ -21,7 +21,10 @@ import {
     sanitizeStickerAudioMessage,
     toStickerAudio,
     toWebpSticker,
-    WA_AUDIO_STICKER_MIMETYPE
+    WA_AUDIO_STICKER_MIMETYPE,
+    WA_DEFAULT_MAX_AUDIO_SECONDS,
+    WA_DEFAULT_MAX_STICKER_SECONDS,
+    WA_MAX_AUDIO_STICKER_WEBP_BYTES
 } from '@message/kinds/audio-sticker'
 import { proto } from '@proto'
 
@@ -93,6 +96,13 @@ test('detectWebpMetadata and parseOggOpusDurationSeconds inspect headers in pure
     const ogg = makeSyntheticOggOpus(7)
     assert.equal(isOggBytes(ogg), true)
     assert.equal(parseOggOpusDurationSeconds(ogg), 7)
+
+    // 10-minute (600s) Ogg/Opus track fast-paths cleanly and enforces <= 1 MB WebP cap
+    const ogg10Min = makeSyntheticOggOpus(600)
+    assert.equal(parseOggOpusDurationSeconds(ogg10Min), 600)
+    assert.equal(WA_MAX_AUDIO_STICKER_WEBP_BYTES, 1_000_000)
+    assert.equal(WA_DEFAULT_MAX_STICKER_SECONDS, 15)
+    assert.equal(WA_DEFAULT_MAX_AUDIO_SECONDS, 600)
 })
 
 test('buildAudioStickerMessage encodes field 134 + StickerMessage.audioMessage field 26 and round-trips', () => {

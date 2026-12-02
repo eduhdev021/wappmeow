@@ -675,16 +675,19 @@ await client.message.send(chatJid, {
 })
 
 // 3. Figurinha com Áudio Nativa (audioStickerMessage — campo 134 + StickerMessage.audioMessage campo 26)
-// Caso A: Passando só um vídeo com som -> a wappmeow extrai o áudio OGG/Opus + gera o WebP animado 512x512 em paralelo!
+// • Figurinha animada: até 15s com compressão progressiva automática garantida <= 1 MB!
+// • Áudio embutido: até 10 minutos (600s) por padrão (ou ilimitado passando `maxAudioSeconds: 0`)!
+
+// Caso A: Passando só um vídeo com som -> extrai o áudio OGG/Opus + gera o WebP animado <= 1 MB em paralelo!
 await client.message.sendAudioSticker(chatJid, {
     media: './videos/meme-com-som.mp4' // ou Buffer, Stream, ou próprio evento `ev` de vídeo recebido!
 }, { quote: ev })
 
-// Caso B: Foto/Vídeo/Sticker + MP3/M4A (ex: música baixada do YouTube) ou evento de áudio marcado!
+// Caso B: Foto/Vídeo/Sticker + Música inteira (ex: MP3 de 4~10 minutos do YouTube ou evento de áudio marcado!)
 await client.message.sendAudioSticker(chatJid, {
-    media: eventoImagemOuSticker,      // aceita Buffer, caminho, Stream OU WaIncomingMessageEvent!
-    audio: mp3BufferOuEventoDeAudio,   // converte p/ audio/ogg; codecs=opus e calcula os segundos reais automaticamente!
-    maxAudioSeconds: 15                // corte opcional de duração
+    media: eventoImagemOuSticker,      // comprime automaticamente p/ WebP 512x512 <= 1 MB (até 15s se animado)
+    audio: mp3BufferOuEventoDeAudio,   // toca até 10 minutos por padrão (passe `maxAudioSeconds: 0` p/ sem limite!)
+    crop: false                        // `true` corta quadrado central 512x512; `false` mantém borda transparente
 }, { quote: ev })
 
 // Caso C: Direto pelo client.message.send(...) ou com WebP + OGG/Opus já prontos (0 processos externos!)
@@ -1739,8 +1742,8 @@ import {
     isAudioStickerMessage,      // true se a mensagem/evento for figurinha com som
     extractAudioSticker,        // extrai { stickerMessage, audioMessage, isAnimated, seconds }
     buildAudioStickerMessage,   // monta o Proto.IMessage (campo 134 + campo 26 + messageSecret)
-    toStickerAudio,             // converte MP3/M4A/WAV/MP4 -> OGG/Opus 48kHz + segundos exatos
-    toWebpSticker,              // converte PNG/JPG/GIF/MP4 -> WebP 512x512 (estático ou animado <= 2 MiB)
+    toStickerAudio,             // converte MP3/M4A/WAV/MP4 -> OGG/Opus 48kHz (suporta 10+ minutos!)
+    toWebpSticker,              // converte e comprime PNG/JPG/GIF/MP4 -> WebP 512x512 <= 1 MB (até 15s animado)
     detectWebpMetadata,         // lê width/height/isAnimated/firstFrameLength em puro TS
     parseOggOpusDurationSeconds,// lê duração exata de um OGG/Opus em puro TS
     ConsoleLogger,

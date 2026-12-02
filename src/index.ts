@@ -296,6 +296,8 @@ export {
     toStickerAudio,
     toWebpSticker,
     WA_AUDIO_STICKER_MIMETYPE,
+    WA_DEFAULT_MAX_AUDIO_SECONDS,
+    WA_DEFAULT_MAX_STICKER_SECONDS,
     WA_MAX_AUDIO_STICKER_OGG_BYTES,
     WA_MAX_AUDIO_STICKER_WEBP_BYTES
 } from '@message/kinds/audio-sticker'

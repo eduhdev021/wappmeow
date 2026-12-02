@@ -17,11 +17,21 @@ import { longToNumber, toError } from '@util/primitives'
 /** Required WhatsApp audio mimetype for `StickerMessage.audioMessage`. */
 export const WA_AUDIO_STICKER_MIMETYPE = 'audio/ogg; codecs=opus'
 
-/** Maximum sticker WebP size accepted by WhatsApp (2 MiB). */
-export const WA_MAX_AUDIO_STICKER_WEBP_BYTES = 2 * 1024 * 1024
+/**
+ * Maximum sticker WebP size (`1 MB` = `1_000_000` bytes).
+ * WhatsApp mobile clients fail to animate or silently drop stickers above ~1 MB,
+ * so `toWebpSticker` automatically compresses visual inputs to stay `<= 1 MB`.
+ */
+export const WA_MAX_AUDIO_STICKER_WEBP_BYTES = 1_000_000
 
-/** Maximum embedded sticker audio size accepted by WhatsApp (16 MiB). */
-export const WA_MAX_AUDIO_STICKER_OGG_BYTES = 16 * 1024 * 1024
+/** Default maximum animated sticker visual duration in seconds (`15s`). */
+export const WA_DEFAULT_MAX_STICKER_SECONDS = 15
+
+/** Default maximum embedded sticker audio duration in seconds (`600s` = 10 minutes). */
+export const WA_DEFAULT_MAX_AUDIO_SECONDS = 600
+
+/** Maximum embedded sticker audio size (`64 MiB` — comfortably fits 10+ min Opus). */
+export const WA_MAX_AUDIO_STICKER_OGG_BYTES = 64 * 1024 * 1024
 
 const FIELD_STICKER_AUDIO = 26 // StickerMessage.audioMessage
 const FIELD_AUDIO_STICKER = 134 // Message.audioStickerMessage
@@ -54,13 +64,16 @@ export interface WaToStickerAudioOptions {
     readonly ffmpegPath?: string
     /** Custom `ffprobe` binary path (defaults to `'ffprobe'`). */
     readonly ffprobePath?: string
-    /** Optional maximum audio duration in seconds (trims when set). */
+    /**
+     * Optional maximum audio duration in seconds (`<= 0` or `undefined` means
+     * no trim — supports 10+ minute tracks!).
+     */
     readonly maxSeconds?: number
-    /** Target Opus bitrate (defaults to `'64k'`). */
+    /** Target Opus bitrate (defaults to `'48k'` VBR — fits 10 min in ~3.5 MB). */
     readonly bitrate?: string
     /** Force `ffmpeg` re-encode even if input already starts with `OggS`. */
     readonly forceConvert?: boolean
-    /** Process timeout in ms (defaults to `45_000`). */
+    /** Process timeout in ms (defaults to `120_000` for long 10+ min tracks). */
     readonly timeoutMs?: number
 }
 
@@ -69,17 +82,19 @@ export interface WaToWebpStickerOptions {
     readonly ffmpegPath?: string
     /** Explicit hint (`'image' | 'video'`); auto-detected from magic bytes when omitted. */
     readonly kind?: 'image' | 'video'
-    /** Maximum animated sticker duration in seconds (defaults to `8`). */
+    /** Maximum animated sticker duration in seconds (defaults to `15`). */
     readonly maxSeconds?: number
-    /** Target FPS for animated stickers (defaults to `15`). */
+    /** Maximum WebP sticker size in bytes (defaults to `WA_MAX_AUDIO_STICKER_WEBP_BYTES` = `1_000_000` / 1 MB). */
+    readonly maxBytes?: number
+    /** Initial target FPS for animated stickers (defaults to `12`; scales down automatically to stay `<= 1 MB`). */
     readonly fps?: number
-    /** Initial WebP quality `1..100` (defaults to `75` for static, `55` for animated). */
+    /** Initial WebP quality `1..100` (defaults to `78` static / `50` animated; scales down automatically to stay `<= 1 MB`). */
     readonly quality?: number
     /** Crop square center instead of transparent letterbox pad (defaults to `false`). */
     readonly crop?: boolean
-    /** Force `ffmpeg` re-encode even if input is already a valid WebP `<= 2 MiB`. */
+    /** Force `ffmpeg` re-encode even if input is already a valid WebP `<= maxBytes`. */
     readonly forceConvert?: boolean
-    /** Process timeout in ms (defaults to `60_000`). */
+    /** Process timeout in ms (defaults to `90_000`). */
     readonly timeoutMs?: number
 }
 
@@ -87,16 +102,17 @@ export interface WaSendAudioStickerMessage extends WaSendMessageContextInfo {
     readonly type: 'audio-sticker'
     /**
      * Visual sticker input: WebP bytes/path/stream, OR any image/video/GIF
-     * (PNG, JPEG, GIF, MP4, WebM) — automatically converted to `512x512` WebP
-     * when `autoConvert !== false`. If `audio` and `existingAudioMessage` are
-     * omitted and `media` is a video with sound, the audio track is extracted
-     * from `media` automatically!
+     * (PNG, JPEG, GIF, MP4, WebM) — automatically converted & compressed to a
+     * `512x512` WebP `<= 1 MB` (up to `15s` animated) when `autoConvert !== false`.
+     * If `audio` and `existingAudioMessage` are omitted and `media` is a video
+     * with sound, the audio track (up to 10 min by default) is extracted!
      */
     readonly media: WaAudioStickerBinarySource
     /**
      * Audio input: OGG/Opus bytes/path/stream, OR any audio/video container
      * (MP3, M4A, WAV, AAC, MP4, WebM) — automatically converted to
-     * `audio/ogg; codecs=opus` when `autoConvert !== false`.
+     * `audio/ogg; codecs=opus` (up to 10 minutes by default, or unlimited when
+     * `maxAudioSeconds: 0`).
      */
     readonly audio?: WaAudioStickerBinarySource
     /**
@@ -107,10 +123,26 @@ export interface WaSendAudioStickerMessage extends WaSendMessageContextInfo {
     readonly existingAudioMessage?: Proto.Message.IAudioMessage
     /** Explicit audio duration in seconds (auto-detected when omitted). */
     readonly audioSeconds?: number
-    /** Optional trim limit in seconds when converting audio via `ffmpeg`. */
+    /**
+     * Max audio duration in seconds when converting via `ffmpeg` (defaults to
+     * `600` = 10 minutes; pass `0` for unlimited audio duration!).
+     */
     readonly maxAudioSeconds?: number
-    /** Optional max duration in seconds when converting a video into animated WebP (default `8`). */
+    /**
+     * Max animated sticker duration in seconds when converting a video/GIF
+     * (defaults to `15` seconds).
+     */
     readonly maxStickerSeconds?: number
+    /**
+     * Max WebP sticker byte size after compression (defaults to `1_000_000` = 1 MB).
+     */
+    readonly maxStickerBytes?: number
+    /** Initial target FPS for animated sticker compression (defaults to `12`). */
+    readonly stickerFps?: number
+    /** Initial WebP quality `1..100` before adaptive `<= 1 MB` compression. */
+    readonly stickerQuality?: number
+    /** Crop square `512x512` center instead of transparent padding (`false` by default). */
+    readonly crop?: boolean
     /**
      * Automatically convert non-WebP visual inputs and non-OGG audio inputs
      * via `ffmpeg` (`true` by default).
@@ -379,56 +411,53 @@ function runExecFile(bin: string, args: readonly string[], timeoutMs: number): P
 /**
  * Converts any audio or video input (MP3, M4A, WAV, AAC, MP4, WebM, OGG) into a
  * WhatsApp-ready `audio/ogg; codecs=opus` buffer and computes its duration in
- * seconds. When `input` is already valid Ogg/Opus and `maxSeconds` /
- * `forceConvert` are not set, skips `ffmpeg` completely!
+ * seconds. Supports long audio tracks (10+ minutes!). When `input` is already
+ * valid Ogg/Opus within `maxSeconds` and `<= 64 MiB`, skips `ffmpeg` completely!
  */
 export async function toStickerAudio(
     input: WaAudioStickerBinarySource,
     options: WaToStickerAudioOptions = {}
 ): Promise<WaConvertedStickerAudio> {
-    if (
-        !options.forceConvert &&
-        options.maxSeconds === undefined &&
-        (input instanceof Uint8Array || input instanceof ArrayBuffer)
-    ) {
+    const trimLimit =
+        options.maxSeconds !== undefined && options.maxSeconds > 0 ? options.maxSeconds : undefined
+
+    if (!options.forceConvert && (input instanceof Uint8Array || input instanceof ArrayBuffer)) {
         const bytes = input instanceof ArrayBuffer ? toBytesView(input) : input
-        if (isOggBytes(bytes)) {
-            if (bytes.byteLength > WA_MAX_AUDIO_STICKER_OGG_BYTES) {
-                throw new Error('audio-sticker audio exceeds 16 MiB limit')
-            }
+        if (isOggBytes(bytes) && bytes.byteLength <= WA_MAX_AUDIO_STICKER_OGG_BYTES) {
             const seconds = parseOggOpusDurationSeconds(bytes) ?? 1
-            return { bytes, seconds, mimetype: WA_AUDIO_STICKER_MIMETYPE }
+            if (trimLimit === undefined || seconds <= trimLimit) {
+                return { bytes, seconds, mimetype: WA_AUDIO_STICKER_MIMETYPE }
+            }
         }
     }
 
     const ffmpegBin = options.ffmpegPath ?? 'ffmpeg'
-    const timeoutMs = options.timeoutMs ?? 45_000
+    const timeoutMs = options.timeoutMs ?? 120_000
     const staged = await stageSourceToTempFile(input, '.input')
     const outPath = join(tmpdir(), `wappmeow-as-out-${randomUUID()}.ogg`)
 
     try {
-        if (!options.forceConvert && options.maxSeconds === undefined && !staged.cleanup) {
+        if (!options.forceConvert && !staged.cleanup) {
             const existing = await readFile(staged.path)
             const view = new Uint8Array(existing.buffer, existing.byteOffset, existing.byteLength)
-            if (isOggBytes(view)) {
-                if (view.byteLength > WA_MAX_AUDIO_STICKER_OGG_BYTES) {
-                    throw new Error('audio-sticker audio exceeds 16 MiB limit')
-                }
+            if (isOggBytes(view) && view.byteLength <= WA_MAX_AUDIO_STICKER_OGG_BYTES) {
                 const seconds = parseOggOpusDurationSeconds(view) ?? 1
-                return { bytes: view, seconds, mimetype: WA_AUDIO_STICKER_MIMETYPE }
+                if (trimLimit === undefined || seconds <= trimLimit) {
+                    return { bytes: view, seconds, mimetype: WA_AUDIO_STICKER_MIMETYPE }
+                }
             }
         }
 
         const args: string[] = ['-y', '-i', staged.path]
-        if (options.maxSeconds !== undefined && options.maxSeconds > 0) {
-            args.push('-t', String(options.maxSeconds))
+        if (trimLimit !== undefined) {
+            args.push('-t', String(trimLimit))
         }
         args.push(
             '-vn',
             '-c:a',
             'libopus',
             '-b:a',
-            options.bitrate ?? '64k',
+            options.bitrate ?? '48k',
             '-vbr',
             'on',
             '-application',
@@ -449,7 +478,7 @@ export async function toStickerAudio(
             throw new Error('ffmpeg did not produce a valid Ogg/Opus stream')
         }
         if (bytes.byteLength > WA_MAX_AUDIO_STICKER_OGG_BYTES) {
-            throw new Error('converted audio-sticker Ogg/Opus exceeds 16 MiB limit')
+            throw new Error('converted audio-sticker Ogg/Opus exceeds 64 MiB limit')
         }
         const seconds = parseOggOpusDurationSeconds(bytes) ?? 1
         return { bytes, seconds, mimetype: WA_AUDIO_STICKER_MIMETYPE }
@@ -459,11 +488,27 @@ export async function toStickerAudio(
     }
 }
 
+function buildStickerScaleFilter(innerBox: number, crop: boolean): string {
+    if (crop) {
+        if (innerBox >= 512) {
+            return 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512,setsar=1'
+        }
+        return `scale=${innerBox}:${innerBox}:force_original_aspect_ratio=increase,crop=${innerBox}:${innerBox},format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1`
+    }
+    return `scale=${innerBox}:${innerBox}:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1`
+}
+
 /**
- * Converts any image (PNG, JPEG, BMP, WebP) or video/GIF (MP4, WebM, MOV, GIF)
- * into a WhatsApp-compliant `512x512` static or animated WebP (`<= 2 MiB`).
- * When `input` is already a valid WebP `<= 2 MiB` and `forceConvert !== true`,
- * skips `ffmpeg` completely and parses metadata in pure TypeScript!
+ * Converts & compresses any image (PNG, JPEG, BMP, WebP) or video/GIF
+ * (MP4, WebM, MOV, GIF) into a WhatsApp-compliant `512x512` static or animated
+ * WebP strictly `<= 1 MB` (`WA_MAX_AUDIO_STICKER_WEBP_BYTES`, up to `15s`
+ * animated by default).
+ *
+ * - If `input` is already a valid WebP `<= maxBytes` (`1 MB`), skips `ffmpeg`
+ *   completely and parses header/animation metadata in pure TypeScript!
+ * - If `input` exceeds `1 MB` (or is MP4/GIF/PNG/JPEG), runs progressive
+ *   multi-stage `libwebp` compression (`-compression_level 6`) until the output
+ *   fits cleanly under `1 MB`.
  */
 export async function toWebpSticker(
     input: WaAudioStickerBinarySource,
@@ -474,22 +519,21 @@ export async function toWebpSticker(
         throw new Error('sticker visual input is empty or too small')
     }
 
-    if (!options.forceConvert && isWebpBytes(rawBytes)) {
-        if (rawBytes.byteLength > WA_MAX_AUDIO_STICKER_WEBP_BYTES) {
-            throw new Error('sticker WebP exceeds 2 MiB limit')
-        }
-        const meta = detectWebpMetadata(rawBytes)!
-        return { bytes: rawBytes, ...meta }
+    const maxBytes = options.maxBytes ?? WA_MAX_AUDIO_STICKER_WEBP_BYTES
+    const existingWebpMeta = isWebpBytes(rawBytes) ? detectWebpMetadata(rawBytes) : null
+
+    if (!options.forceConvert && existingWebpMeta && rawBytes.byteLength <= maxBytes) {
+        return { bytes: rawBytes, ...existingWebpMeta }
     }
 
     const ffmpegBin = options.ffmpegPath ?? 'ffmpeg'
-    const timeoutMs = options.timeoutMs ?? 60_000
+    const timeoutMs = options.timeoutMs ?? 90_000
+    const crop = options.crop === true
     const isStatic =
         options.kind === 'image' ||
-        (options.kind === undefined && isLikelyStaticImageBytes(rawBytes))
-    const scaleFilter = options.crop
-        ? 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512,setsar=1'
-        : 'scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1'
+        (options.kind === undefined &&
+            (isLikelyStaticImageBytes(rawBytes) ||
+                (existingWebpMeta !== null && !existingWebpMeta.isAnimated)))
 
     const inPath = join(tmpdir(), `wappmeow-st-in-${randomUUID()}.bin`)
     const outPath = join(tmpdir(), `wappmeow-st-out-${randomUUID()}.webp`)
@@ -498,35 +542,53 @@ export async function toWebpSticker(
         await writeFile(inPath, rawBytes)
 
         if (isStatic) {
-            await runExecFile(
-                ffmpegBin,
-                [
-                    '-y',
-                    '-i',
-                    inPath,
-                    '-vf',
-                    scaleFilter,
-                    '-frames:v',
-                    '1',
-                    '-vcodec',
-                    'libwebp',
-                    '-lossless',
-                    '0',
-                    '-q:v',
-                    String(options.quality ?? 75),
-                    '-compression_level',
-                    '4',
-                    '-an',
-                    outPath
-                ],
-                timeoutMs
-            )
+            const qualities = [options.quality ?? 78, 56, 38, 22, 10]
+            for (let i = 0; i < qualities.length; i += 1) {
+                await runExecFile(
+                    ffmpegBin,
+                    [
+                        '-y',
+                        '-i',
+                        inPath,
+                        '-vf',
+                        buildStickerScaleFilter(512, crop),
+                        '-frames:v',
+                        '1',
+                        '-vcodec',
+                        'libwebp',
+                        '-lossless',
+                        '0',
+                        '-q:v',
+                        String(qualities[i]),
+                        '-compression_level',
+                        '6',
+                        '-an',
+                        outPath
+                    ],
+                    timeoutMs
+                )
+                const attempt = await readFile(outPath)
+                if (attempt.byteLength <= maxBytes || i === qualities.length - 1) {
+                    break
+                }
+            }
         } else {
-            const maxSecs = options.maxSeconds ?? 8
-            const profiles: ReadonlyArray<{ fps: number; q: number; secs: number }> = [
-                { fps: options.fps ?? 15, q: options.quality ?? 55, secs: maxSecs },
-                { fps: 12, q: 40, secs: Math.min(maxSecs, 6) },
-                { fps: 10, q: 28, secs: Math.min(maxSecs, 5) }
+            const maxSecs =
+                options.maxSeconds !== undefined && options.maxSeconds > 0
+                    ? options.maxSeconds
+                    : WA_DEFAULT_MAX_STICKER_SECONDS
+            const profiles: ReadonlyArray<{
+                fps: number
+                q: number
+                box: number
+                secs: number
+            }> = [
+                { fps: options.fps ?? 12, q: options.quality ?? 50, box: 512, secs: maxSecs },
+                { fps: 10, q: 36, box: 512, secs: maxSecs },
+                { fps: 8, q: 26, box: 448, secs: maxSecs },
+                { fps: 7, q: 20, box: 384, secs: maxSecs },
+                { fps: 6, q: 14, box: 320, secs: maxSecs },
+                { fps: 5, q: 10, box: 256, secs: Math.min(maxSecs, 12) }
             ]
             for (let i = 0; i < profiles.length; i += 1) {
                 const p = profiles[i]
@@ -539,7 +601,7 @@ export async function toWebpSticker(
                         '-i',
                         inPath,
                         '-vf',
-                        `fps=${p.fps},${scaleFilter}`,
+                        `fps=${p.fps},${buildStickerScaleFilter(p.box, crop)}`,
                         '-vcodec',
                         'libwebp',
                         '-lossless',
@@ -547,7 +609,7 @@ export async function toWebpSticker(
                         '-q:v',
                         String(p.q),
                         '-compression_level',
-                        '4',
+                        '6',
                         '-loop',
                         '0',
                         '-preset',
@@ -558,7 +620,7 @@ export async function toWebpSticker(
                     timeoutMs
                 )
                 const attempt = await readFile(outPath)
-                if (attempt.byteLength <= WA_MAX_AUDIO_STICKER_WEBP_BYTES || i === profiles.length - 1) {
+                if (attempt.byteLength <= maxBytes || i === profiles.length - 1) {
                     break
                 }
             }
@@ -569,8 +631,10 @@ export async function toWebpSticker(
         if (!isWebpBytes(bytes)) {
             throw new Error('ffmpeg did not produce a valid WebP sticker')
         }
-        if (bytes.byteLength > WA_MAX_AUDIO_STICKER_WEBP_BYTES) {
-            throw new Error('converted WebP sticker exceeds 2 MiB limit')
+        if (bytes.byteLength > maxBytes) {
+            throw new Error(
+                `converted WebP sticker (${bytes.byteLength} bytes) exceeds ${maxBytes} bytes (1 MB) limit`
+            )
         }
         const meta = detectWebpMetadata(bytes)!
         return { bytes, ...meta }
