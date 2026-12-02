@@ -1,3 +1,4 @@
+import type { WaSendAudioStickerMessage } from '@message/kinds/audio-sticker'
 import type { WaSendThemeMessage } from '@message/kinds/theme'
 import type {
     WaMessageKey,
@@ -84,11 +85,22 @@ export function isSendThemeMessage(content: unknown): content is WaSendThemeMess
     )
 }
 
+export function isSendAudioStickerMessage(content: unknown): content is WaSendAudioStickerMessage {
+    return (
+        !!content &&
+        typeof content === 'object' &&
+        'type' in content &&
+        (content as { type: unknown }).type === 'audio-sticker' &&
+        'media' in content
+    )
+}
+
 export function isSendMediaMessage(content: unknown): content is WaSendMediaMessage {
     if (!content || typeof content !== 'object' || !('type' in content)) {
         return false
     }
-    if ((content as { type: unknown }).type === 'theme') {
+    const kind = (content as { type: unknown }).type
+    if (kind === 'theme' || kind === 'audio-sticker') {
         return false
     }
     if ('media' in content) {
@@ -221,6 +233,7 @@ export function isSendTypedMessage(content: unknown): content is WaSendTypedMess
         isSendEventMessage(content) ||
         isSendEventResponseMessage(content) ||
         isSendThemeMessage(content) ||
+        isSendAudioStickerMessage(content) ||
         isSendMediaMessage(content)
     )
 }

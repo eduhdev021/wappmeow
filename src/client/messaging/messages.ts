@@ -38,6 +38,7 @@ import {
     WA_USE_CASE_SECRET_MODIFICATION_TYPES
 } from '@message/crypto/use-case-secret'
 import {
+    isSendAudioStickerMessage,
     isSendEventMessage,
     isSendEventResponseMessage,
     isSendKeepMessage,
@@ -52,6 +53,21 @@ import {
     normalizeGifSendContent,
     resolveMessageTarget
 } from '@message/encode/content'
+import {
+    buildAudioStickerMessage,
+    detectWebpMetadata,
+    isOggBytes,
+    isWebpBytes,
+    parseOggOpusDurationSeconds,
+    readAudioStickerSourceBytes,
+    sanitizeStickerAudioMessage,
+    toStickerAudio,
+    toWebpSticker,
+    WA_AUDIO_STICKER_MIMETYPE,
+    WA_MAX_AUDIO_STICKER_OGG_BYTES,
+    WA_MAX_AUDIO_STICKER_WEBP_BYTES,
+    type WaSendAudioStickerMessage
+} from '@message/kinds/audio-sticker'
 import {
     toStickerPackProtoStickers,
     toStickerPackZipEntries,
@@ -466,7 +482,172 @@ async function buildTypedMessageContent(
     if (isSendThemeMessage(content)) {
         return buildThemeMessage(options, content)
     }
+    if (isSendAudioStickerMessage(content)) {
+        return buildAudioStickerMediaMessage(options, content)
+    }
     return buildMediaMessage(options, content)
+}
+
+async function buildAudioStickerMediaMessage(
+    options: WaMediaMessageOptions,
+    content: WaSendAudioStickerMessage
+): Promise<WaMessageBuildResult> {
+    const autoConvert = content.autoConvert !== false
+    const extractAudioFromVisual = !content.audio && !content.existingAudioMessage
+
+    // If both WebP visual and OGG/Opus audio come from `content.media` (e.g. a single video),
+    // buffer `content.media` once so streams can feed both converters in parallel.
+    const visualInput =
+        extractAudioFromVisual && isReadableStream(content.media)
+            ? await readAudioStickerSourceBytes(content.media)
+            : content.media
+
+    const prepareSticker = async () => {
+        if (autoConvert) {
+            return toWebpSticker(visualInput, {
+                ffmpegPath: content.ffmpegPath,
+                maxSeconds: content.maxStickerSeconds
+            })
+        }
+        const bytes = await readAudioStickerSourceBytes(visualInput)
+        if (!isWebpBytes(bytes)) {
+            throw new Error(
+                'audio-sticker media is not a valid WebP buffer (enable autoConvert or pass WebP)'
+            )
+        }
+        if (bytes.byteLength > WA_MAX_AUDIO_STICKER_WEBP_BYTES) {
+            throw new Error('audio-sticker WebP exceeds 2 MiB limit')
+        }
+        const meta = detectWebpMetadata(bytes)!
+        return { bytes, ...meta }
+    }
+
+    const prepareAudio = async (): Promise<{
+        existing?: Proto.Message.IAudioMessage
+        bytes?: Uint8Array
+        seconds: number
+    }> => {
+        if (content.existingAudioMessage) {
+            const clean = sanitizeStickerAudioMessage(
+                content.existingAudioMessage,
+                content.audioSeconds
+            )
+            return { existing: clean, seconds: Number(clean.seconds ?? 1) }
+        }
+        const audioSource = content.audio ?? visualInput
+        if (autoConvert) {
+            const converted = await toStickerAudio(audioSource, {
+                ffmpegPath: content.ffmpegPath,
+                maxSeconds: content.maxAudioSeconds
+            })
+            return {
+                bytes: converted.bytes,
+                seconds: content.audioSeconds ?? converted.seconds
+            }
+        }
+        const bytes = await readAudioStickerSourceBytes(audioSource)
+        if (!isOggBytes(bytes)) {
+            throw new Error(
+                'audio-sticker audio must be OGG/Opus (enable autoConvert or pass OGG/Opus)'
+            )
+        }
+        if (bytes.byteLength > WA_MAX_AUDIO_STICKER_OGG_BYTES) {
+            throw new Error('audio-sticker OGG/Opus exceeds 16 MiB limit')
+        }
+        const detectedSecs = parseOggOpusDurationSeconds(bytes) ?? 1
+        return { bytes, seconds: content.audioSeconds ?? detectedSecs }
+    }
+
+    const [stickerPrepared, audioPrepared] = await Promise.all([prepareSticker(), prepareAudio()])
+
+    const stickerUploadPromise = uploadMedia(options, {
+        source: stickerPrepared.bytes,
+        cryptoType: 'sticker',
+        uploadPath: MEDIA_UPLOAD_PATHS.sticker,
+        contentType: 'image/webp',
+        sidecar: false,
+        firstFrameLength: stickerPrepared.firstFrameLength,
+        logLabel: 'sending audio-sticker webp upload'
+    })
+
+    const audioUploadPromise = audioPrepared.bytes
+        ? uploadMedia(options, {
+              source: audioPrepared.bytes,
+              cryptoType: 'audio',
+              uploadPath: MEDIA_UPLOAD_PATHS.audio,
+              contentType: WA_AUDIO_STICKER_MIMETYPE,
+              sidecar: true,
+              logLabel: 'sending audio-sticker opus upload'
+          })
+        : Promise.resolve(undefined)
+
+    const [stickerUploaded, audioUploaded] = await Promise.all([
+        stickerUploadPromise,
+        audioUploadPromise
+    ])
+
+    const mediaKeyTimestamp = options.serverClock.nowSeconds()
+    const isAnimated = content.isAnimated ?? stickerPrepared.isAnimated
+    const stickerMessage: Proto.Message.IStickerMessage = {
+        url: stickerUploaded.url,
+        directPath: stickerUploaded.directPath,
+        mediaKey: stickerUploaded.mediaKey,
+        fileSha256: stickerUploaded.fileSha256,
+        fileEncSha256: stickerUploaded.fileEncSha256,
+        fileLength: stickerUploaded.fileLength,
+        mediaKeyTimestamp,
+        mimetype: 'image/webp',
+        width: content.width ?? stickerPrepared.width,
+        height: content.height ?? stickerPrepared.height,
+        isAnimated,
+        ...(stickerUploaded.firstFrameLength !== undefined
+            ? { firstFrameLength: stickerUploaded.firstFrameLength }
+            : {}),
+        ...(stickerUploaded.firstFrameSidecar
+            ? { firstFrameSidecar: stickerUploaded.firstFrameSidecar }
+            : {}),
+        stickerSentTs: options.serverClock.nowMs(),
+        ...(content.emojis !== undefined ? { emojis: content.emojis } : {}),
+        ...(content.accessibilityLabel !== undefined
+            ? { accessibilityLabel: content.accessibilityLabel }
+            : {})
+    }
+
+    const audioMessage: Proto.Message.IAudioMessage = audioUploaded
+        ? {
+              url: audioUploaded.url,
+              directPath: audioUploaded.directPath,
+              mediaKey: audioUploaded.mediaKey,
+              fileSha256: audioUploaded.fileSha256,
+              fileEncSha256: audioUploaded.fileEncSha256,
+              fileLength: audioUploaded.fileLength,
+              mediaKeyTimestamp,
+              ...(audioUploaded.streamingSidecar
+                  ? { streamingSidecar: audioUploaded.streamingSidecar }
+                  : {}),
+              mimetype: WA_AUDIO_STICKER_MIMETYPE,
+              ptt: false,
+              seconds: Math.max(1, Math.round(audioPrepared.seconds))
+          }
+        : audioPrepared.existing!
+
+    const messageSecret = await randomBytesAsync(32)
+    const message = buildAudioStickerMessage({
+        stickerMessage,
+        audioMessage,
+        audioSeconds: audioPrepared.seconds,
+        messageSecret
+    })
+
+    return {
+        message,
+        upload: {
+            url: stickerUploaded.url,
+            directPath: stickerUploaded.directPath,
+            fileSha256: stickerUploaded.fileSha256,
+            fileLength: stickerUploaded.fileLength
+        }
+    }
 }
 
 const WALLPAPER_CACHE_MAX_ENTRIES = 32

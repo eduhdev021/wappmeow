@@ -15,6 +15,7 @@ import type { WaMediaConn } from '@media/types'
 import { buildExtendedTextWithPreview } from '@message/addons/link-preview/builder'
 import { applyContextInfo, type WaSendContextInfo } from '@message/context-info'
 import {
+    isSendAudioStickerMessage,
     isSendEventMessage,
     isSendEventResponseMessage,
     isSendKeepMessage,
@@ -389,7 +390,8 @@ export async function buildNewsletterMessageContent(
         isSendPinMessage(content) ||
         isSendKeepMessage(content) ||
         isSendEventResponseMessage(content) ||
-        isSendThemeMessage(content)
+        isSendThemeMessage(content) ||
+        isSendAudioStickerMessage(content)
     ) {
         throw new Error(`newsletter sends do not accept '${content.type}' content`)
     }

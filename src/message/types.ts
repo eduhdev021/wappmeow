@@ -2,6 +2,7 @@ import type { Readable } from 'node:stream'
 
 import type { WaLinkPreviewOverride } from '@message/addons/link-preview/types'
 import type { WaSendContextInfo } from '@message/context-info'
+import type { WaSendAudioStickerMessage } from '@message/kinds/audio-sticker'
 import type { WaSendThemeMessage } from '@message/kinds/theme'
 import type { Proto } from '@proto'
 import type { WaOutboundReceiptType } from '@protocol/message'
@@ -381,6 +382,7 @@ export type WaSendTypedMessage =
     | WaSendEventMessage
     | WaSendEventResponseMessage
     | WaSendThemeMessage
+    | WaSendAudioStickerMessage
     | WaSendMediaMessage
 
 export type WaSendMessageContent = string | WaSendTypedMessage | Proto.IMessage

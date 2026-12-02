@@ -4,7 +4,7 @@
 
 **Engine WhatsApp Multi-Device (Web & Android) em TypeScript / JavaScript (`CJS` + `ESM`)**
 <br />
-*Temas de Conversa Nativos • Álbuns de Mídia • Botões & Listas • VoIP em Tempo Real • Acelerador Rust • Renovação Automática de Versão com Validade*
+*Figurinhas com Áudio Nativas (`audioStickerMessage`) • Temas de Conversa • Álbuns de Mídia • Botões & Listas • VoIP em Tempo Real • Renovação Automática de Versão*
 
 [![npm version](https://img.shields.io/npm/v/@eduh_dev021/wappmeow?style=for-the-badge&logo=npm&logoColor=white&color=DC2626)](https://www.npmjs.com/package/@eduh_dev021/wappmeow)
 [![npm downloads](https://img.shields.io/npm/dt/@eduh_dev021/wappmeow?style=for-the-badge&logo=npm&logoColor=white&color=EF4444)](https://www.npmjs.com/package/@eduh_dev021/wappmeow)
@@ -24,6 +24,7 @@
 
 | Recurso | O que você tem pronto para usar |
 | :--- | :--- |
+| 🔊 **Figurinhas com Áudio Nativas** | `sendAudioSticker()` e `{ type: 'audio-sticker' }` (converte foto/vídeo p/ WebP 512x512 + MP3/vídeo p/ OGG Opus automaticamente ou extrai ambos de um único vídeo!). |
 | 🎨 **Temas de Conversa & Wallpaper** | `sendTheme()`, `clearTheme()`, `uploadWallpaper()` + 20 esquemas de cores oficiais (`WA_OFFICIAL_COLOR_SCHEMES`). |
 | 🖼️ **Álbuns, GIFs, PTV & Botões** | `sendAlbum()` nativo, `type: 'gif'` automático, vídeo redondo (`ptv`), `interactiveMessage`, `listMessage`, enquetes e eventos. |
 | 🔄 **Versão Web & Android com Validade** | Puxa e valida `Expiração` direto de [`wppconnect.io/pt-BR/whatsapp-versions`](https://wppconnect.io/pt-BR/whatsapp-versions/) (Web) e feed Android (`2.YY.WW.RR`), com auto-recovery `405` ligado por padrão. |
@@ -673,7 +674,35 @@ await client.message.send(chatJid, {
     ]
 })
 
-// 3. Álbum Nativo de Mídias (agrupa várias fotos, vídeos e GIFs num único balão de grade!)
+// 3. Figurinha com Áudio Nativa (audioStickerMessage — campo 134 + StickerMessage.audioMessage campo 26)
+// Caso A: Passando só um vídeo com som -> a wappmeow extrai o áudio OGG/Opus + gera o WebP animado 512x512 em paralelo!
+await client.message.sendAudioSticker(chatJid, {
+    media: './videos/meme-com-som.mp4' // ou Buffer, Stream, ou próprio evento `ev` de vídeo recebido!
+}, { quote: ev })
+
+// Caso B: Foto/Vídeo/Sticker + MP3/M4A (ex: música baixada do YouTube) ou evento de áudio marcado!
+await client.message.sendAudioSticker(chatJid, {
+    media: eventoImagemOuSticker,      // aceita Buffer, caminho, Stream OU WaIncomingMessageEvent!
+    audio: mp3BufferOuEventoDeAudio,   // converte p/ audio/ogg; codecs=opus e calcula os segundos reais automaticamente!
+    maxAudioSeconds: 15                // corte opcional de duração
+}, { quote: ev })
+
+// Caso C: Direto pelo client.message.send(...) ou com WebP + OGG/Opus já prontos (0 processos externos!)
+await client.message.send(chatJid, {
+    type: 'audio-sticker',
+    media: stickerWebpBytes,
+    audio: audioOggOpusBytes
+})
+
+// Caso D: Receber, detectar e baixar Figurinha com Áudio (WebP + OGG/Opus separados!)
+import { isAudioStickerMessage, extractAudioSticker } from '@eduh_dev021/wappmeow'
+
+if (isAudioStickerMessage(ev)) {
+    const { stickerBytes, audioBytes, isAnimated, seconds } = await client.message.downloadAudioSticker(ev)
+    console.log('Figurinha com som recebida! Animada:', isAnimated, 'Segundos:', seconds)
+}
+
+// 4. Álbum Nativo de Mídias (agrupa várias fotos, vídeos e GIFs num único balão de grade!)
 const resultadoAlbum = await client.message.sendAlbum(chatJid, [
     { type: 'image', media: './fotos/1.jpg', mimetype: 'image/jpeg', caption: 'Fotos do evento' },
     { type: 'image', media: './fotos/2.jpg', mimetype: 'image/jpeg' },
@@ -1706,6 +1735,14 @@ import {
     fetchWaWebVersionHistory,   // histórico completo de versões + lançamento e validade
     fetchLatestWaMobileVersion, // puxa a versão Android 4-partes (2.YY.WW.RR) + validade de 60 dias
     isWaVersionExpired,         // checa se um expiresAt ISO já venceu
+    // Utilitários Nativos de Figurinha com Áudio (audioStickerMessage)
+    isAudioStickerMessage,      // true se a mensagem/evento for figurinha com som
+    extractAudioSticker,        // extrai { stickerMessage, audioMessage, isAnimated, seconds }
+    buildAudioStickerMessage,   // monta o Proto.IMessage (campo 134 + campo 26 + messageSecret)
+    toStickerAudio,             // converte MP3/M4A/WAV/MP4 -> OGG/Opus 48kHz + segundos exatos
+    toWebpSticker,              // converte PNG/JPG/GIF/MP4 -> WebP 512x512 (estático ou animado <= 2 MiB)
+    detectWebpMetadata,         // lê width/height/isAnimated/firstFrameLength em puro TS
+    parseOggOpusDurationSeconds,// lê duração exata de um OGG/Opus em puro TS
     ConsoleLogger,
     createPinoLogger,
     createNoopLogger,

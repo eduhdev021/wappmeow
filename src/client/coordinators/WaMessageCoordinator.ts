@@ -41,6 +41,11 @@ import {
 import { unwrapMessage } from '@message/encode/content'
 import { resolveMediaPayload } from '@message/encode/media-payload'
 import { encodeGroupHistoryBundle } from '@message/kinds/group-history'
+import {
+    extractAudioSticker,
+    type WaAudioStickerBinarySource,
+    type WaSendAudioStickerMessage
+} from '@message/kinds/audio-sticker'
 import type { WaChatThemeInput } from '@message/kinds/theme'
 import type {
     WaMediaRetryRequest,
@@ -251,6 +256,44 @@ export interface WaSendAlbumOptions extends WaSendMessageOptions {
 export interface WaSendAlbumResult {
     readonly album: WaMessagePublishResult
     readonly items: readonly WaMessagePublishResult[]
+}
+
+export type WaAudioStickerMessageOrBinarySource =
+    | WaAudioStickerBinarySource
+    | WaIncomingMessageEvent
+    | Proto.IMessage
+
+export interface WaSendAudioStickerInput
+    extends Omit<WaSendAudioStickerMessage, 'type' | 'media' | 'audio'> {
+    /**
+     * Visual input: WebP/PNG/JPEG/GIF/MP4 bytes, file path, stream, OR a
+     * received `WaIncomingMessageEvent` / `Proto.IMessage` (image, video, GIF,
+     * or sticker — automatically downloaded & converted!).
+     */
+    readonly media: WaAudioStickerMessageOrBinarySource
+    /**
+     * Audio input: OGG/MP3/M4A/WAV/MP4 bytes, file path, stream, OR a received
+     * `WaIncomingMessageEvent` / `Proto.IMessage` (audio, voice note, video, or
+     * audio-sticker — automatically downloaded & converted!). Omit when `media`
+     * is a video whose own audio track should be used.
+     */
+    readonly audio?: WaAudioStickerMessageOrBinarySource
+    /**
+     * When `audio` is a received `WaIncomingMessageEvent` / `Proto.IMessage`
+     * whose `audioMessage` is already `audio/ogg`, reuse its CDN descriptor
+     * directly without re-downloading/re-uploading (`false` by default; re-upload
+     * is safer against expired URLs and voice-note metadata).
+     */
+    readonly reuseExistingAudio?: boolean
+}
+
+export interface WaDownloadedAudioSticker {
+    readonly stickerBytes: Uint8Array | null
+    readonly audioBytes: Uint8Array | null
+    readonly isAnimated: boolean
+    readonly seconds: number
+    readonly stickerMessage: Proto.Message.IStickerMessage | null
+    readonly audioMessage: Proto.Message.IAudioMessage | null
 }
 
 /** Options for {@link WaMessageCoordinator.upload}. */
@@ -725,6 +768,135 @@ export class WaMessageCoordinator {
             mimetype: options.mimetype ?? 'image/jpeg',
             sidecar: false
         })
+    }
+
+    /**
+     * Creates and sends a native WhatsApp Audio Sticker (`audioStickerMessage`
+     * field 134 + `StickerMessage.audioMessage` field 26).
+     *
+     * Supports:
+     * 1. **Image / Video / Sticker + Audio** (raw buffers, file paths, streams,
+     *    OR received `WaIncomingMessageEvent` / `Proto.IMessage` objects).
+     * 2. **Video with sound only** (`{ media: videoBufferOrEvent }`) — extracts
+     *    the OGG/Opus audio track and generates the animated `512x512` WebP in
+     *    parallel!
+     * 3. **Pre-converted WebP + OGG/Opus** — zero `ffmpeg` spawns needed; parses
+     *    WebP header/animation & Ogg Opus duration in pure TypeScript.
+     */
+    public async sendAudioSticker(
+        to: string,
+        input: WaSendAudioStickerInput,
+        options: WaSendMessageOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        const isBinarySource = (val: unknown): val is WaAudioStickerBinarySource =>
+            typeof val === 'string' ||
+            val instanceof Uint8Array ||
+            val instanceof ArrayBuffer ||
+            isReadableStream(val)
+
+        const resolveVisualSource = async (): Promise<WaAudioStickerBinarySource> => {
+            if (isBinarySource(input.media)) {
+                return input.media
+            }
+            const extracted = extractAudioSticker(input.media)
+            if (extracted.stickerMessage) {
+                return this.downloadBytes({ stickerMessage: extracted.stickerMessage })
+            }
+            return this.downloadBytes(input.media)
+        }
+
+        const resolveAudioSource = async (): Promise<{
+            audio?: WaAudioStickerBinarySource
+            existingAudioMessage?: Proto.Message.IAudioMessage
+        }> => {
+            if (input.existingAudioMessage) {
+                return { existingAudioMessage: input.existingAudioMessage }
+            }
+            if (input.audio === undefined) {
+                return {}
+            }
+            if (isBinarySource(input.audio)) {
+                return { audio: input.audio }
+            }
+            const extracted = extractAudioSticker(input.audio)
+            if (extracted.audioMessage) {
+                if (
+                    input.reuseExistingAudio === true &&
+                    (!extracted.audioMessage.mimetype ||
+                        /^audio\/ogg/i.test(extracted.audioMessage.mimetype))
+                ) {
+                    return { existingAudioMessage: extracted.audioMessage }
+                }
+                const bytes = await this.downloadBytes({ audioMessage: extracted.audioMessage })
+                return { audio: bytes }
+            }
+            const rawMsg =
+                'rawNode' in input.audio ? input.audio.message : (input.audio as Proto.IMessage)
+            const inner = rawMsg ? unwrapMessage(rawMsg) : undefined
+            const audioMsg = inner?.audioMessage
+            if (
+                audioMsg &&
+                input.reuseExistingAudio === true &&
+                (!audioMsg.mimetype || /^audio\/ogg/i.test(audioMsg.mimetype))
+            ) {
+                return { existingAudioMessage: audioMsg }
+            }
+            const downloaded = await this.downloadBytes(input.audio)
+            return { audio: downloaded }
+        }
+
+        const [mediaSource, audioResolved] = await Promise.all([
+            resolveVisualSource(),
+            resolveAudioSource()
+        ])
+
+        const { reuseExistingAudio: _unused, ...rest } = input
+        void _unused
+
+        return this.messageDispatch.sendMessage(
+            to,
+            {
+                ...rest,
+                type: 'audio-sticker',
+                media: mediaSource,
+                ...(audioResolved.audio !== undefined ? { audio: audioResolved.audio } : {}),
+                ...(audioResolved.existingAudioMessage !== undefined
+                    ? { existingAudioMessage: audioResolved.existingAudioMessage }
+                    : {})
+            },
+            options
+        )
+    }
+
+    /**
+     * Downloads both the WebP visual (`stickerBytes`) and the embedded OGG/Opus
+     * audio (`audioBytes`) from a received audio sticker (`audioStickerMessage`).
+     */
+    public async downloadAudioSticker(
+        source: WaIncomingMessageEvent | Proto.IMessage,
+        options: WaDownloadMediaOptions = {}
+    ): Promise<WaDownloadedAudioSticker> {
+        const extracted = extractAudioSticker(source)
+        const [stickerBytes, audioBytes] = await Promise.all([
+            extracted.stickerMessage
+                ? this.downloadBytes({ stickerMessage: extracted.stickerMessage }, options).catch(
+                      () => null
+                  )
+                : Promise.resolve(null),
+            extracted.audioMessage
+                ? this.downloadBytes({ audioMessage: extracted.audioMessage }, options).catch(
+                      () => null
+                  )
+                : Promise.resolve(null)
+        ])
+        return {
+            stickerBytes,
+            audioBytes,
+            isAnimated: extracted.isAnimated,
+            seconds: extracted.seconds,
+            stickerMessage: extracted.stickerMessage,
+            audioMessage: extracted.audioMessage
+        }
     }
 
     /**

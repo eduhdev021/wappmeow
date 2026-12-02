@@ -16,10 +16,13 @@ export type {
 } from '@client/types'
 export type { WaClientPluginContext, WaClientPluginDefinition } from '@client/plugins'
 export type {
+    WaAudioStickerMessageOrBinarySource,
+    WaDownloadedAudioSticker,
     WaMediaUploadResult,
     WaMessageCoordinator,
     WaSendAlbumOptions,
     WaSendAlbumResult,
+    WaSendAudioStickerInput,
     WaShareGroupHistoryInput,
     WaShareGroupHistoryResult,
     WaSyncSignalSessionOptions,
@@ -280,6 +283,33 @@ export {
 } from '@message/encode/content'
 export { getContextInfo } from '@message/context-info'
 export { decodeGroupHistoryBundle, encodeGroupHistoryBundle } from '@message/kinds/group-history'
+export {
+    buildAudioStickerMessage,
+    detectWebpMetadata,
+    extractAudioSticker,
+    isAudioStickerMessage,
+    isOggBytes,
+    isWebpBytes,
+    parseOggOpusDurationSeconds,
+    readAudioStickerSourceBytes,
+    sanitizeStickerAudioMessage,
+    toStickerAudio,
+    toWebpSticker,
+    WA_AUDIO_STICKER_MIMETYPE,
+    WA_MAX_AUDIO_STICKER_OGG_BYTES,
+    WA_MAX_AUDIO_STICKER_WEBP_BYTES
+} from '@message/kinds/audio-sticker'
+export type {
+    WaAudioStickerBinarySource,
+    WaBuildAudioStickerInput,
+    WaConvertedStickerAudio,
+    WaConvertedWebpSticker,
+    WaExtractedAudioSticker,
+    WaSendAudioStickerMessage,
+    WaToStickerAudioOptions,
+    WaToWebpStickerOptions,
+    WaWebpMetadata
+} from '@message/kinds/audio-sticker'
 export { resolveMediaPayload } from '@message/encode/media-payload'
 export { unpadPkcs7, writeRandomPadMax16 } from '@message/encode/padding'
 export type { WaGroupHistoryBundleEncoding } from '@message/kinds/group-history'
